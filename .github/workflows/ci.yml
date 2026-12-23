@@ -46,12 +46,14 @@ jobs:
       # .deps/grunk is cached across runs the same way .deps/adolc/.deps/adocct
       # already are below, keyed on the install script (its own idempotency check -
       # see its top comment - is what makes a cache hit skip straight past the
-      # actual build).
+      # actual build). pixi.lock is part of the key because grunk's installed CMake
+      # files contain absolute paths found by the compiler it was built with (e.g.
+      # libm.so): a copy built with a different compiler breaks linking.
       - name: Cache grunk
         uses: actions/cache@v6
         with:
           path: .deps/grunk
-          key: ${{ runner.os }}-grunk-${{ hashFiles('scripts/install_grunk.cmake') }}
+          key: ${{ runner.os }}-grunk-${{ hashFiles('scripts/install_grunk.cmake', 'pixi.lock') }}
 
       - name: Install grunk
         run: pixi run -e default install_grunk
@@ -80,7 +82,7 @@ jobs:
   # grunk-ad are all cached across runs, keyed on their own install scripts (each
   # script's own idempotency check - see its top comment - is what makes a cache
   # hit skip straight past the actual build) rather than rebuilding from scratch on
-  # every PR. A cache miss (first run, or any of the three scripts changes) still
+  # every PR. A cache miss (first run, or any of the three scripts or pixi.lock changes) still
   # takes a while - that cost is inherent to building a full OCCT fork (and grunk
   # itself) from source, not something this workflow can avoid.
   build-and-test-ad:
@@ -99,7 +101,7 @@ jobs:
             .deps/adolc
             .deps/adocct
             .deps/grunk-ad
-          key: ${{ runner.os }}-adolc-adocct-grunk-ad-${{ hashFiles('scripts/install_adolc.sh', 'scripts/install_adocct.sh', 'scripts/install_grunk.cmake') }}
+          key: ${{ runner.os }}-adolc-adocct-grunk-ad-${{ hashFiles('scripts/install_adolc.sh', 'scripts/install_adocct.sh', 'scripts/install_grunk.cmake', 'pixi.lock') }}
 
       - name: Install grunk
         run: pixi run -e ad install_grunk
