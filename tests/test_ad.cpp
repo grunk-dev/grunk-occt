@@ -23,9 +23,9 @@
 // of this project's own (an earlier design had one; superseded, see that same
 // DESIGN.md section for why).
 //
-// OCCT_PLUGIN_SO_PATH is the same compile definition every other test file here
+// OCCT_PLUGIN_MANIFEST is the same compile definition every other test file here
 // uses (see ../CMakeLists.txt) - occt_plugin is one target either way, GRUNK_OCCT_
-// ENABLE_AD only changes what it's linked against, not its name. ADTL_PLUGIN_SO_PATH
+// ENABLE_AD only changes what it's linked against, not its name. ADOLC_PLUGIN_MANIFEST
 // is only ever defined when GRUNK_OCCT_ENABLE_AD is (see ../CMakeLists.txt) - exactly
 // when this file is even compiled, so no #ifdef guard is needed around using it here,
 // unlike every other test file's own SetUpTestSuite.
@@ -44,8 +44,8 @@ protected:
     static void SetUpTestSuite()
     {
         state_ = new grunk::state();
-        grunk::plugin::load_native(*state_, ADTL_PLUGIN_SO_PATH);
-        grunk::plugin::load_native(*state_, OCCT_PLUGIN_SO_PATH);
+        grunk::plugin::load_manifest(*state_, ADOLC_PLUGIN_MANIFEST);
+        grunk::plugin::load_manifest(*state_, OCCT_PLUGIN_MANIFEST);
     }
 
     static void TearDownTestSuite()

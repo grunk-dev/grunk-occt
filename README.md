@@ -57,21 +57,24 @@ pixi run -e default install   # installs occt_plugin (see "Using it in your own 
 ```
 
 `build` (and every other task below) clones, builds, and installs a pinned grunk commit into
-`.deps/grunk` first if it isn't there already (`scripts/install_grunk.cmake`, idempotent - delete
-`.deps/grunk` to force a rebuild) - `occt_plugin` links against it dynamically (`find_package
+`.deps/grunk` first if it isn't there already from that commit (`scripts/install_grunk.cmake`,
+idempotent - delete `.deps/grunk` to force a rebuild) - `occt_plugin` links against it dynamically (`find_package
 (grunk)`, not a vendored copy), so this only ever needs to happen once.
 
-`occt_plugin` is a runtime-loaded grunk plugin, loaded by path via
-`grunk::plugin::load_native` (or the equivalent Python call) - it's never linked against directly.
-A minimal Python example, once built:
+`occt_plugin` is a runtime-loaded grunk plugin - it's never linked against directly. The build
+writes a plugin manifest, `build/grunk-plugins/occt.yml`, through which grunk loads it by name
+(`grunk::plugin::load(state, "occt")`, or `grunk.plugin.load` in Python), or on demand for
+every plugin a recipe's `uses:` block names, once autoload is enabled. Plugins are looked up
+in the directories on `GRUNK_PLUGIN_PATH`, then in the environment grunk is installed in. A
+minimal Python example, once built (run with `GRUNK_PLUGIN_PATH=build/grunk-plugins`):
 
 ```python
 import grunk
 
 def main():
     state = grunk.state()
-    grunk.plugin.load_native(state, "build/libocct_plugin.so")
-    recipe = state.read("my_model.grr.yml")
+    grunk.plugin.enable_autoload(state)  # or: grunk.plugin.load(state, "occt")
+    recipe = state.read("my_model.grr.yml")  # its uses: block names occt
     recipe.get_feature("radius").set_value(2.0)
     print(recipe.get_output("ok").value().as_bool())
 
@@ -84,10 +87,12 @@ main()  # keep state/recipe scoped to a function - state must outlive
 
 ```
 pixi run -e default install   # -> build/install/lib/libocct_plugin.so (.dylib on macOS, .dll on Windows)
+                              #    and build/install/share/grunk/plugins/occt.yml
 ```
 
-Point `grunk::plugin::load_native` (or its Python equivalent) at the installed path. There's no
-CMake package to `find_package()` - just the one shared library. `CMAKE_INSTALL_PREFIX` defaults to
+Installed into the same prefix as grunk itself, the plugin loads by name with no further setup;
+anywhere else, put `<prefix>/share/grunk/plugins` on `GRUNK_PLUGIN_PATH`. There's no CMake package
+to `find_package()` - just the one shared library and its manifest. `CMAKE_INSTALL_PREFIX` defaults to
 `build/install`; override it via `pixi.toml`'s `configure` task or `cmake --install build --prefix <path>`.
 
 `libocct_plugin.so` itself dynamically links grunk's own shared libraries (`.deps/grunk`, an
@@ -112,7 +117,11 @@ pixi run -e ad install_adocct   # build/install adOCCT against it (idempotent)
 pixi run -e ad build
 pixi run -e ad test             # includes a closed-form derivative check
 pixi run -e ad install          # -> build-ad/install/lib/{libocct_plugin.so,libadolc_plugin.so}
+                                #    and share/grunk/plugins/{occt,adolc}.yml
 ```
+
+The AD build's `occt` manifest depends on grunk-adolc's `adolc` plugin, so loading `occt` by name
+loads `adolc` first - a recipe's `uses:` block stays the same for both variants.
 
 (`.deps/grunk-ad`, not `.deps/grunk` - the `ad` environment has its own conda environment, and so
 needs its own separate grunk build - see `DESIGN.md`'s "grunk: pre-built dependency, not vendored".

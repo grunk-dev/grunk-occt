@@ -63,7 +63,10 @@ alongside a recipe that declares it, nothing else to wire up. The file's own Lua
 content is unchanged from a plain module's shape (`state.load_lua_plugin_file` is a
 thin wrapper over `run_module_file` that additionally records a name+version
 identity `uses:` can check against - see `plugins/occt_helpers.lua`'s own top
-comment) - only *how* it's loaded and declared changed, not what it contains.
+comment) - only *how* it's loaded and declared changed, not what it contains. The
+build also writes a manifest for it, `build/grunk-plugins/occt_helpers.yml`
+(`kind: lua`, depending on `occt` - see `../CMakeLists.txt`), so grunk can load it
+by name like any other plugin.
 
 Sub-recipes' own private geometry-building helpers could instead live in a
 recipe-local `modules:` block (deep-cloned per recipe instance, no separate file at
@@ -75,17 +78,22 @@ declared plugin.
 ## Running the examples
 
 ```
-pixi run build                                          # builds occt_plugin
-python run_example.py ../build/libocct_plugin.so         # from this directory
+pixi run run_examples         # builds occt_plugin, then runs run_example.py
+pixi run -e ad run_examples   # the same against the AD build, plus the derivative check
 ```
 
-Requires grunk's own Python bindings (`pip install grunk`, or `pixi run
-install_python` from the `grunk` repo itself - not currently built as part of
-`grunk-occt`'s own CMake/pixi setup, so there's no bundled CI coverage for this
-script yet, unlike the C++ test suite under `../tests/`).
+or by hand, from this directory, after `pixi run build`:
 
-`run_example.py` loads `occt_plugin`, loads `occt_helpers.lua` as a plugin, reads
-each recipe, **overrides one of its parameters** (`cavity_h` for
+```
+GRUNK_PLUGIN_PATH=../build/grunk-plugins python run_example.py
+```
+
+Requires grunk's own Python bindings - the pixi environments install them (see
+`../pixi.toml`'s `[pypi-dependencies]`).
+
+`run_example.py` enables plugin autoload, so reading each recipe loads the plugins
+its `uses:` block names (`occt_helpers`, and through its manifest `occt`) from the
+manifests on `GRUNK_PLUGIN_PATH`. It reads each recipe, **overrides one of its parameters** (`cavity_h` for
 `cavity_model.grr.yml`, `R1` for `cavity_model_v2.grr.yml`, `radius` for
 `tank_model.grr.yml` - the same `recipe.get_feature("name").set_value(...)` pattern
 you'd use to override any other parameter), and reads back its `ok` output

@@ -70,8 +70,8 @@ step (`arch: x64`) before `setup-pixi` in `.github/workflows/ci.yml`, matching g
 
 ## Test-harness shape
 
-The test harness (`tests/test_*.cpp`, one file per module) loads the plugin via
-`grunk::plugin::load_native` and drives it through **raw Lua via
+The test harness (`tests/test_*.cpp`, one file per module) loads the plugin from its build-tree
+manifest via `grunk::plugin::load_manifest` (see "Packaging") and drives it through **raw Lua via
 `grunk::state::create_env()`** directly - not through `grunk::recipe`'s YAML+Lua layer. This keeps
 plugin-binding bugs isolated from the recipe layer. `tests/test_recipe.cpp` complements this with a
 `grunk::recipe`-based end-to-end test: it reads `cavity_model.grr.yml` (the same example recipe
@@ -1360,7 +1360,7 @@ grunk-adolc's own `codegen/` is, for now, a deliberate, temporary duplicate of t
 ## Packaging
 
 `occt_plugin` (and, under `GRUNK_OCCT_ENABLE_AD`, grunk-adolc's own `adtl_plugin`) is a
-runtime-loaded grunk plugin - `grunk::plugin::load_native` dlopens it by path, no consuming
+runtime-loaded grunk plugin - grunk's plugin loader dlopens it, no consuming
 application ever `target_link_libraries()`s against it. This shapes what "packaging" means here,
 deliberately narrower than grunk's own `install()` (`grunk/CMakeLists.txt`):
 
@@ -1372,6 +1372,16 @@ deliberately narrower than grunk's own `install()` (`grunk/CMakeLists.txt`):
   is exactly what a plain `install(TARGETS occt_plugin LIBRARY/RUNTIME/ARCHIVE DESTINATION ...)`
   already provides, via `GNUInstallDirs`'s own per-platform convention
   (`${CMAKE_INSTALL_LIBDIR}`/`${CMAKE_INSTALL_BINDIR}`).
+- **A plugin manifest** (grunk 0.6+): `grunk_add_plugin_manifest(occt ...)`, from grunk's own
+  CMake package, installs `share/grunk/plugins/occt.yml` (name, version, library path relative to
+  the manifest) and writes a build-tree copy to `<build>/grunk-plugins/occt.yml`. Through it
+  `grunk::plugin::load(state, "occt")` / `grunk.plugin.load` find the plugin by name - in the
+  prefix grunk is installed in, or on `GRUNK_PLUGIN_PATH` - and a recipe's `uses: occt` can load it
+  on demand (autoload). The AD build's manifest declares `depends: [adolc]`, since an AD-enabled
+  `occt_plugin` without grunk-adolc's plugin silently reads every derivative as 0; grunk-adolc
+  writes its own `adolc.yml` into the same `<build>/grunk-plugins` (it is built as a subproject).
+  The examples' Lua helper `occt_helpers` gets a build-tree-only manifest (`NO_INSTALL`,
+  `depends: [occt]`), so `examples/run_example.py` loads everything by name.
 - **`add_dependencies(occt_plugin adtl_plugin)`** under `GRUNK_OCCT_ENABLE_AD` - found while
   verifying `install` actually works end-to-end, not assumed: `adtl_plugin` (grunk-adolc's own
   target, FetchContent'd in `EXCLUDE_FROM_ALL`) previously only got built because

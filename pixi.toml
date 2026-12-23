@@ -49,7 +49,10 @@ cxx-compiler = ">=2.0.0,<3"
 # console script and its libclang/pyyaml dependencies come along transitively with
 # this same pin, since grunk.codegen (grunk/python/grunk/codegen/) now lives in the
 # grunk package itself rather than a local codegen/generate.py copy here.
-grunk = { git = "https://github.com/grunk-dev/grunk.git", rev = "6b08b0e0dec3d66b56a2e7eaa415ebdd67b7a9dc" }
+#
+# grunk v0.6.1. Since 0.6 `grunk codegen`'s libclang/PyYAML come with the `codegen`
+# extra rather than by default, hence `extras` here (and not in the ad feature's copy).
+grunk = { git = "https://github.com/grunk-dev/grunk.git", rev = "2e244fdd087508e97ac059c70121b91a62d86958", extras = ["codegen"] }
 
 # Stock OCCT - only pulled in by the `default` environment (see [environments]).
 # Kept out of [dependencies] specifically so the `ad` environment (adOCCT instead,
@@ -125,10 +128,9 @@ cxx-compiler = ">=2.0.0,<3"
 # comment for the pin's own rationale). codegen/ is opt-in and only ever run
 # against the default environment (see [tasks]'s own generate_code, not
 # duplicated into [feature.ad.tasks] either) - this environment never needs the
-# libclang/pyyaml that comes along transitively with grunk's own default-feature
-# copy of this pin for that reason.
+# libclang/pyyaml that grunk's `codegen` extra brings, so it doesn't request it.
 [feature.ad.pypi-dependencies]
-grunk = { git = "https://github.com/grunk-dev/grunk.git", rev = "6b08b0e0dec3d66b56a2e7eaa415ebdd67b7a9dc" }
+grunk = { git = "https://github.com/grunk-dev/grunk.git", rev = "2e244fdd087508e97ac059c70121b91a62d86958" }
 
 [feature.ad.activation.env]
 # Needed for the same reason [target.linux-64.activation.env]'s own copy is - cmake's
@@ -248,19 +250,14 @@ install = { cmd = "cmake --install build", depends-on = ["build"], description =
 depends-on = ["configure", "build", "test", "test_hooks", "run_examples"]
 description = "Configure, build, test, test_hooks, and run the examples."
 
-# run_examples is platform-specific only in the plugin filename it passes to
-# run_example.py (see examples/run_example.py's own argv[1]) - CMake's own default
-# shared-library naming convention differs per platform (occt_plugin's CMakeLists.txt
-# doesn't override it): libocct_plugin.so (Linux), libocct_plugin.dylib (macOS),
-# occt_plugin.dll (Windows, no "lib" prefix by default).
-[target.linux-64.tasks]
-run_examples = { cmd = "python examples/run_example.py build/libocct_plugin.so", depends-on = ["build"], description = "Run the example recipes under examples/ (see examples/README.md)." }
-
-[target.osx-64.tasks]
-run_examples = { cmd = "python examples/run_example.py build/libocct_plugin.dylib", depends-on = ["build"], description = "Run the example recipes under examples/ (see examples/README.md)." }
-
-[target.win-64.tasks]
-run_examples = { cmd = "python examples/run_example.py build/occt_plugin.dll", depends-on = ["build"], description = "Run the example recipes under examples/ (see examples/README.md)." }
+# run_example.py loads the plugins by name (grunk.plugin.enable_autoload), from the
+# manifests the build writes to build/grunk-plugins (see CMakeLists.txt's
+# grunk_add_plugin_manifest) - the same on every platform.
+[tasks.run_examples]
+cmd = "python examples/run_example.py"
+env = { GRUNK_PLUGIN_PATH = "$PIXI_PROJECT_ROOT/build/grunk-plugins" }
+depends-on = ["build"]
+description = "Run the example recipes under examples/ (see examples/README.md)."
 
 # AD-enabled build/test tasks - same names as the plain ones above (configure/build/
 # test/all), but only ever visible in the `ad` environment (see [environments] -
@@ -306,12 +303,13 @@ test = { cmd = "ctest --test-dir build-ad --output-on-failure", depends-on = ["b
 install = { cmd = "cmake --install build-ad", depends-on = ["build"], description = "Install occt_plugin and adolc_plugin into build-ad/install (CMAKE_INSTALL_PREFIX, set by the configure task) - run `cmake --install build-ad --prefix <path>` directly for a different location." }
 
 # Same examples/run_example.py the default environment's own run_examples task
-# uses (see [target.linux-64.tasks] above) - the *second* argument (grunk-adolc's
-# own adolc_plugin, built alongside occt_plugin here - see CMakeLists.txt's own
-# GRUNK_OCCT_ENABLE_AD FetchContent block) is what makes run_example.py verify
-# examples/bspline_curve.grr.yml's own AD derivative against finite differences,
-# not just check the primal curve position - see that script's own top comment.
-run_examples = { cmd = "python examples/run_example.py build-ad/libocct_plugin.so build-ad/_deps/grunk-adolc-build/libadolc_plugin.so", depends-on = ["build"], description = "Run the example recipes under examples/ (see examples/README.md), including the AD derivative check." }
+# uses, pointed at build-ad/grunk-plugins instead. There the occt manifest depends
+# on grunk-adolc's adolc plugin (built alongside occt_plugin, see CMakeLists.txt's
+# GRUNK_OCCT_ENABLE_AD FetchContent block), so loading occt loads adolc too - which
+# is what makes run_example.py verify examples/bspline_curve.grr.yml's own AD
+# derivative against finite differences, not just check the primal curve position
+# - see that script's own top comment.
+run_examples = { cmd = "python examples/run_example.py", env = { GRUNK_PLUGIN_PATH = "$PIXI_PROJECT_ROOT/build-ad/grunk-plugins" }, depends-on = ["build"], description = "Run the example recipes under examples/ (see examples/README.md), including the AD derivative check." }
 
 [feature.ad.tasks.all]
 depends-on = ["configure", "build", "test", "run_examples"]
