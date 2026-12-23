@@ -95,7 +95,8 @@ endif()
 # between the two files would be, since install_grunk.cmake runs as its own
 # `cmake -P` script, in its own separate process, before this configure even starts
 # - see pixi.toml's own `configure` task, whose `depends-on` runs it first).
-find_package(grunk REQUIRED)
+# 0.6 is the first grunk with plugin manifests (grunk_add_plugin_manifest below).
+find_package(grunk 0.6 REQUIRED)
 
 # --- OCCT: stock (conda-forge `occt` package) by default, or adOCCT instead when
 # GRUNK_OCCT_ENABLE_AD is ON - find_package name is `OpenCASCADE` either way (set by
@@ -147,11 +148,15 @@ if(GRUNK_OCCT_ENABLE_AD)
     # classify_param - see this file's own [pypi-dependencies]/pixi.toml grunk
     # pin comment) plus three unrelated dependabot GitHub Actions bumps already
     # merged to grunk-adolc's own main ahead of it.
+    # Bumped again, 9af9725 -> 32ebdff (grunk-dev/grunk-adolc#8), for grunk 0.6
+    # plugin manifests: grunk-adolc now writes adolc.yml, which lands next to
+    # occt.yml in this build's own grunk-plugins/ directory (CMAKE_BINARY_DIR is
+    # this project's), so both load by name - see grunk_add_plugin_manifest below.
     include(FetchContent)
 
     FetchContent_Declare(grunk-adolc
         GIT_REPOSITORY https://github.com/grunk-dev/grunk-adolc.git
-        GIT_TAG 9af972546d056e0c68a349d3b6eb54ad537f9a21
+        GIT_TAG 32ebdff6a7fe2cef1018109f6026a689bc083943
     )
 
     FetchContent_GetProperties(grunk-adolc)
@@ -222,8 +227,8 @@ if (GRUNK_OCCT_GENERATE_CODE)
     )
 endif()
 
-# --- occt plugin: built as its own shared object, loaded at runtime via
-# grunk::plugin::load_native (never linked directly by a consuming application) -
+# --- occt plugin: built as its own shared object, loaded at runtime by name via
+# grunk::plugin::load (never linked directly by a consuming application) -
 # see src/occt_plugin.cpp. generated/*.cpp are checked into git (see
 # codegen/README.md) and compiled unconditionally, regardless of
 # GRUNK_OCCT_GENERATE_CODE above.
@@ -345,7 +350,7 @@ target_compile_options(occt_plugin PRIVATE $<$<CXX_COMPILER_ID:MSVC>:/bigobj>)
 
 # Windows only - grunk's own libraries are SHARED now (see find_package(grunk)'s
 # own comment above), and Windows has no RPATH/RUNPATH mechanism: a DLL loaded via
-# an absolute path (grunk::plugin::load_native dlopens occt_plugin this way) has
+# an absolute path (grunk's plugin loader dlopens occt_plugin this way) has
 # its *own* directory searched first for its own dependencies, so grunk_plugin.dll
 # etc. (living in .deps/grunk/bin, a completely different directory) need to be
 # copied next to occt_plugin.dll itself, not just found via PATH the way a
@@ -362,10 +367,10 @@ endif()
 
 # Step 8 (packaging polish, see DESIGN.md's "Packaging"): occt_plugin is a
 # runtime-loaded grunk plugin, never linked against by a consuming application
-# (grunk::plugin::load_native dlopens it by path - see src/occt_plugin.cpp's own
-# top comment) - so, unlike grunk's own install() (grunk/CMakeLists.txt), there is
-# no CMake target/package-config to export here, just the built shared library
-# itself. LIBRARY/RUNTIME/ARCHIVE cover every platform's own convention for a
+# (grunk::plugin::load finds it by name through its manifest, see below) - so,
+# unlike grunk's own install() (grunk/CMakeLists.txt), there is no CMake
+# target/package-config to export here, just the built shared library and its
+# manifest. LIBRARY/RUNTIME/ARCHIVE cover every platform's own convention for a
 # SHARED target - Linux/macOS put the loadable library under LIBRARY, Windows
 # under RUNTIME (the .dll) with its import .lib under ARCHIVE (generated
 # alongside a SHARED target even though nothing links against it here).
@@ -379,7 +384,29 @@ install(TARGETS occt_plugin
     ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR}
 )
 
-# --- test harness: loads occt_plugin via grunk::plugin::load_native and drives it
+# grunk_add_plugin_manifest (shipped with grunk's CMake package) writes
+# share/grunk/plugins/occt.yml, through which grunk::plugin::load / grunk.plugin.load
+# find the plugin by name in an installed prefix, plus a build-tree copy in
+# <build>/grunk-plugins (put that directory on GRUNK_PLUGIN_PATH to use the plugin
+# without installing it - pixi.toml's run_examples tasks do). The version is the
+# plugin's own, from GRUNK_PLUGIN_INFO in src/occt_plugin.cpp - keep the two in step.
+#
+# The AD build depends on grunk-adolc's `adolc` plugin: without it loaded into the
+# same state, every derivative silently reads 0 (see the GRUNK_OCCT_WITH_ADOLC
+# comment above). Declaring it makes loading `occt` by name load `adolc` first.
+if(GRUNK_OCCT_ENABLE_AD)
+    grunk_add_plugin_manifest(occt VERSION 0.1.0 TARGET occt_plugin DEPENDS adolc)
+else()
+    grunk_add_plugin_manifest(occt VERSION 0.1.0 TARGET occt_plugin)
+endif()
+
+# The examples' pure-Lua helper plugin (see examples/README.md). It is not part of
+# what this project ships, so only the build-tree manifest is written: the example
+# recipes' `uses: occt_helpers` then resolves by name like `occt` does.
+grunk_add_plugin_manifest(occt_helpers VERSION 1.0.0
+    SCRIPT examples/plugins/occt_helpers.lua DEPENDS occt NO_INSTALL)
+
+# --- test harness: loads occt_plugin via its build-tree manifest and drives it
 # through raw Lua via the sol2 state directly (see DESIGN.md - deliberately not routed
 # through grunk::recipe's YAML layer yet). One gtest binary (runUnitTests), matching
 # both legacy grocc's and grunk's own test-suite convention - one test *file* per
@@ -419,7 +446,8 @@ if(GRUNK_OCCT_TESTS)
     add_executable(runUnitTests ${OCCT_TEST_SOURCES})
     target_link_libraries(runUnitTests PRIVATE grunk::plugin grunk::recipe GTest::gtest_main)
     target_compile_definitions(runUnitTests PRIVATE
-        OCCT_PLUGIN_SO_PATH="$<TARGET_FILE:occt_plugin>"
+        OCCT_PLUGIN_MANIFEST="${CMAKE_BINARY_DIR}/grunk-plugins/occt.yml"
+        OCCT_HELPERS_MANIFEST="${CMAKE_BINARY_DIR}/grunk-plugins/occt_helpers.yml"
         EXAMPLES_DIR="${CMAKE_SOURCE_DIR}/examples"
     )
     # tests/test_collections.cpp includes src/collections.hpp (and gp_Pnt.hxx)
@@ -453,10 +481,12 @@ if(GRUNK_OCCT_TESTS)
         # guarded by this same macro (occt_plugin's own generated code already sees
         # it via its own target_compile_definitions above - this is the test
         # executable's copy of the same flag) - see DESIGN.md's "Reusing one shared
-        # Standard_Real/adtl::adouble registration, not two".
+        # Standard_Real/adtl::adouble registration, not two". It loads adolc's
+        # manifest explicitly, before occt's: occt.yml's `depends: [adolc]` would
+        # otherwise look adolc up by name, which needs GRUNK_PLUGIN_PATH.
         target_compile_definitions(runUnitTests PRIVATE
             GRUNK_OCCT_WITH_ADOLC
-            ADTL_PLUGIN_SO_PATH="$<TARGET_FILE:adolc_plugin>"
+            ADOLC_PLUGIN_MANIFEST="${CMAKE_BINARY_DIR}/grunk-plugins/adolc.yml"
         )
         add_dependencies(runUnitTests adolc_plugin)
     endif()

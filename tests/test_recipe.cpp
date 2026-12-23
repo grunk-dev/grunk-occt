@@ -42,13 +42,12 @@ protected:
         // "Reusing one shared Standard_Real/adtl::adouble registration, not two") -
         // grunk-adolc's own plugin has to be loaded into this same grunk::state
         // before anything below can read/write occt.Standard_Real correctly.
-        grunk::plugin::load_native(*state_, ADTL_PLUGIN_SO_PATH);
+        grunk::plugin::load_manifest(*state_, ADOLC_PLUGIN_MANIFEST);
 #endif
-        grunk::plugin::load_native(*state_, OCCT_PLUGIN_SO_PATH);
-        state_->load_lua_plugin_file(
-            grunk::PluginInfo{"occt_helpers", "1.0.0"},
-            std::string(EXAMPLES_DIR) + "/plugins/occt_helpers.lua"
-        );
+        grunk::plugin::load_manifest(*state_, OCCT_PLUGIN_MANIFEST);
+        // The examples' pure-Lua helper plugin, through its build-tree-only
+        // manifest (see CMakeLists.txt) - occt, its dependency, is already loaded.
+        grunk::plugin::load_manifest(*state_, OCCT_HELPERS_MANIFEST);
     }
 
     static void TearDownTestSuite()

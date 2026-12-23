@@ -10,8 +10,8 @@
 # targets Linux, macOS, *and* Windows - bash isn't available on Windows by default,
 # but cmake itself is already a hard dependency everywhere this script runs, so a
 # CMake script works identically on all three platforms without needing a separate
-# batch/PowerShell port. Idempotent: skips the whole build if that prefix already
-# looks populated, so re-running this after a partial failure elsewhere doesn't
+# batch/PowerShell port. Idempotent: skips the whole build if that prefix was
+# already built from the pinned GRUNK_REV, so re-running this after a partial failure elsewhere doesn't
 # rebuild grunk from scratch every time - matches scripts/install_adolc.sh's own
 # pattern (see its own comment for why .deps/, not build/_deps/).
 #
@@ -132,15 +132,31 @@ endif()
 # as_vec silently reused gp_Pnt's cast and rejected every argument - the
 # macOS-only occt.Geom_Curve.as_vec failure. Runtime header change: requires
 # a rebuild, not just a regenerate.
-set(GRUNK_REV "6b08b0e0dec3d66b56a2e7eaa415ebdd67b7a9dc")
+# Bumped 2026-12-23 to v0.6.1 (plugin manifests, loading by name, ABI
+# fingerprint; 0.6.1 fixes modify_type under `uses:` autoload,
+# grunk-dev/grunk#326). The plugin must be built against the same grunk the
+# Python package in pixi.toml was built from (same pin there), or the ABI
+# fingerprint check refuses to load it.
+set(GRUNK_REV "2e244fdd087508e97ac059c70121b91a62d86958") # v0.6.1
 
 get_filename_component(PROJECT_ROOT "${CMAKE_CURRENT_LIST_DIR}/.." ABSOLUTE)
 set(GRUNK_PREFIX "${PROJECT_ROOT}/.deps/${GRUNK_INSTALL_NAME}")
 set(GRUNK_CHECKOUT "${PROJECT_ROOT}/build/_deps/${GRUNK_INSTALL_NAME}")
 
-if(EXISTS "${GRUNK_PREFIX}/lib/cmake/grunk/grunkConfig.cmake")
-    message(STATUS "grunk already installed at ${GRUNK_PREFIX} - skipping (delete this directory to force a rebuild).")
-    return()
+# The stamp records which GRUNK_REV the prefix was built from, so bumping the pin
+# rebuilds grunk instead of silently keeping an older install.
+set(GRUNK_STAMP "${GRUNK_PREFIX}/grunk_rev.txt")
+if(EXISTS "${GRUNK_STAMP}")
+    file(READ "${GRUNK_STAMP}" _installed_rev)
+    string(STRIP "${_installed_rev}" _installed_rev)
+    if(_installed_rev STREQUAL GRUNK_REV)
+        message(STATUS "grunk ${GRUNK_REV} already installed at ${GRUNK_PREFIX} - skipping (delete this directory to force a rebuild).")
+        return()
+    endif()
+endif()
+if(EXISTS "${GRUNK_PREFIX}")
+    message(STATUS "Removing ${GRUNK_PREFIX} (built from a different grunk revision)")
+    file(REMOVE_RECURSE "${GRUNK_PREFIX}")
 endif()
 
 # A small helper so every step below fails loudly (and stops the script) the same
@@ -181,4 +197,5 @@ run_or_die(COMMAND "${CMAKE_COMMAND}" -G Ninja -S . -B build
 run_or_die(COMMAND "${CMAKE_COMMAND}" --build build --parallel WORKING_DIRECTORY "${GRUNK_CHECKOUT}")
 run_or_die(COMMAND "${CMAKE_COMMAND}" --install build WORKING_DIRECTORY "${GRUNK_CHECKOUT}")
 
+file(WRITE "${GRUNK_STAMP}" "${GRUNK_REV}\n")
 message(STATUS "grunk installed to ${GRUNK_PREFIX}")

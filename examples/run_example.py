@@ -3,19 +3,19 @@
 #
 # SPDX-License-Identifier: MPL-2.0
 
-"""Minimal example script (see README.md) demonstrating how to: load the occt
-plugin, load the occt_helpers Lua plugin cavity_model/cavity_model_v2/tank-model
-all declare as a dependency in their own uses: block, read a ported example recipe,
+"""Minimal example script (see README.md) demonstrating how to: have grunk load the
+plugins a recipe's uses: block names (occt, and the occt_helpers Lua plugin
+cavity_model/cavity_model_v2/tank-model declare too), read a ported example recipe,
 override one of its parameters, and read back its "ok" output (occt.export_brep's
 own return value). Deliberately skips legacy grunk's build_recipe/run_recipe pair -
 this single self-contained script is simpler for the small recipes here.
 
 Also runs bspline_curve.grr.yml (see its own top comment) - unlike
 cavity/tank-model, this one is the same recipe file for both occt_plugin variants
-(../README.md's "Building with AD support"): given only libocct_plugin.so, it just
-checks the primal curve position looks sane; given libadolc_plugin.so too (grunk-
-adolc's own plugin, only ever built alongside an AD-enabled occt_plugin), it also
-verifies the AD derivative bspline_curve.grr.yml computes against a finite-
+(../README.md's "Building with AD support"): with the stock occt plugin it just
+checks the primal curve position looks sane; with the AD-enabled one (whose
+manifest depends on grunk-adolc's `adolc` plugin, so loading occt loads adolc
+too) it also verifies the AD derivative bspline_curve.grr.yml computes against a finite-
 difference approximation computed by re-evaluating the very same recipe with its
 own p2_x parameter perturbed - mirroring adOCCT's own tests-ad/src/
 bspline_curve.cpp verification methodology (this curve has no simple closed form
@@ -25,8 +25,14 @@ Uses grunk's Python bindings (`pip install grunk`, or `pixi run install_python`
 from the grunk repo) rather than C++, since most grunk users script recipes from
 Python.
 
+grunk loads each plugin by name (grunk.plugin.enable_autoload) from the directories
+with its manifest: those on GRUNK_PLUGIN_PATH, then the environment grunk is
+installed in. `pixi run run_examples` points GRUNK_PLUGIN_PATH at the build tree's
+grunk-plugins directory (build/ or build-ad/), which holds occt.yml, occt_helpers.yml
+and, in the AD build, adolc.yml.
+
 Usage:
-    python run_example.py /path/to/libocct_plugin.so [/path/to/libadolc_plugin.so]
+    GRUNK_PLUGIN_PATH=/path/to/build/grunk-plugins python run_example.py
 """
 
 import sys
@@ -50,11 +56,13 @@ def run_recipe(state: grunk.state, recipe_path: Path, param_to_override: str, ov
         sys.exit(1)
 
 
-def run_bspline_curve(state: grunk.state, has_ad: bool) -> None:
+def run_bspline_curve(state: grunk.state) -> None:
     recipe_path = EXAMPLES_DIR / "bspline_curve.grr.yml"
     print(f"Running {recipe_path.name} ...")
 
     recipe = state.read(str(recipe_path))
+    # The AD-enabled occt plugin depends on adolc, so it is loaded exactly then.
+    has_ad = any(info.name == "adolc" for info in state.plugins())
 
     mx0 = recipe.get_output("mid_x_value").value().as_float()
     my0 = recipe.get_output("mid_y_value").value().as_float()
@@ -62,7 +70,7 @@ def run_bspline_curve(state: grunk.state, has_ad: bool) -> None:
     print(f"  primal position at u=0.5: ({mx0:.6f}, {my0:.6f}, {mz0:.6f})")
 
     if not has_ad:
-        print("  (no libadolc_plugin.so given - skipping derivative check)")
+        print("  (stock occt plugin, no adolc loaded - skipping derivative check)")
         return
 
     dx = recipe.get_output("mid_x_deriv").value().as_float()
@@ -90,29 +98,18 @@ def run_bspline_curve(state: grunk.state, has_ad: bool) -> None:
 
 
 def main() -> None:
-    if len(sys.argv) not in (2, 3):
-        sys.exit(f"usage: {sys.argv[0]} /path/to/libocct_plugin.so [/path/to/libadolc_plugin.so]")
-    occt_plugin_path = sys.argv[1]
-    adolc_plugin_path = sys.argv[2] if len(sys.argv) == 3 else None
+    if len(sys.argv) != 1:
+        sys.exit(f"usage: GRUNK_PLUGIN_PATH=/path/to/build/grunk-plugins {sys.argv[0]}")
 
     state = grunk.state()
-    if adolc_plugin_path is not None:
-        # Loaded before occt_plugin here, but load order between the two doesn't
-        # actually matter (see ../src/occt_plugin.cpp's own register_occt()
-        # comment) - only that both are loaded before any AD-enabled OCCT Lua
-        # code runs, which state.read() below is the first thing to do.
-        grunk.plugin.load_native(state, adolc_plugin_path)
-    grunk.plugin.load_native(state, occt_plugin_path)
-    state.load_lua_plugin_file(
-        grunk.PluginInfo("occt_helpers", "1.0.0"),
-        str(EXAMPLES_DIR / "plugins" / "occt_helpers.lua"),
-    )
+    # Load the plugins named in each recipe's uses: block when the recipe is read,
+    # together with what they depend on (occt_helpers -> occt [-> adolc]).
+    grunk.plugin.enable_autoload(state)
 
     run_recipe(state, EXAMPLES_DIR / "cavity_model.grr.yml", "cavity_h", 60.0)
     run_recipe(state, EXAMPLES_DIR / "cavity_model_v2.grr.yml", "R1", 180.0)
     run_recipe(state, EXAMPLES_DIR / "tank_model.grr.yml", "radius", 1.5)
-    run_bspline_curve(state, has_ad=adolc_plugin_path is not None)
-
+    run_bspline_curve(state)
 
 if __name__ == "__main__":
     main()
