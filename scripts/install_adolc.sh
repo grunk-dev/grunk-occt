@@ -16,8 +16,8 @@
 # CMake's own FetchContent naming convention for what it is - a scratch checkout,
 # not the thing that needs to survive.
 #
-# Needs autoreconf/automake/libtool on PATH (see README.md's Prerequisites) - not a
-# pixi dependency of this repo, since nothing else here needs autotools.
+# autoreconf/automake/libtool come from pixi.toml's `ad` feature (see the comment
+# there for why the system's own libtool may not work with the conda compilers).
 set -euo pipefail
 
 ROOT="${PIXI_PROJECT_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"

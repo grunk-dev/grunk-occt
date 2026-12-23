@@ -1270,7 +1270,7 @@ avoids whole categories of unrelated system-library requirements, but it is stil
 build, and still a stopgap. A real pre-built binary distribution for grunk-occt/adOCCT is planned
 for the future; once that exists, `build-and-test-ad` should download those binaries instead of
 running `scripts/install_adolc.sh`/`scripts/install_adocct.sh` at all, and the module-pruning flags
-above plus the X11 dev-header `apt-get` step in `ci.yml` should be deleted outright rather than kept
+above should be deleted outright rather than kept
 in sync with OCCT's own module/toolkit graph going forward. The identical module-pruning change
 should also be applied (or already has been) to `grunk-geoml`'s own copy of
 `scripts/install_adocct.sh`, which builds adOCCT independently.
@@ -1285,6 +1285,12 @@ string `"fontconfig"` - a plain linker name with no `3RDPARTY_*_DIR`/`CMAKE_PREF
 all, resolved only via the compiler/linker's default *system* search paths, exactly like `X11` above.
 The actual fix is `libfontconfig1-dev` via `apt-get` in `ci.yml`, not a pixi/conda dependency - the
 conda `fontconfig = "*"` entry was removed from `pixi.toml` once this was understood.
+
+**Superseded (2026-12-23):** the `ad` environment now uses the conda-forge compilers, which do search
+`$CONDA_PREFIX` by default, so X11, `fontconfig` and the autotools all come from `pixi.toml` and the
+`apt-get` step in `ci.yml` is gone. The system packages no longer work here: they put
+`/usr/lib/x86_64-linux-gnu` on the link line, which mixes the host's glibc with the conda compilers'
+own sysroot and fails with undefined `GLIBC_PRIVATE` symbols.
 
 What was verified earlier, before adOCCT/ADOL-C build access was available, kept here for history:
 

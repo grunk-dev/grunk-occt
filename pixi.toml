@@ -28,6 +28,8 @@ gtest = "*"
 # tests/python/test_hooks.py - unit tests for this plugin's own
 # codegen/hooks.py CodeGenerator subclass (see [tasks]'s own test_hooks task).
 pytest = "*"
+c-compiler = ">=2.0.0,<3"
+cxx-compiler = ">=2.0.0,<3"
 
 [pypi-dependencies]
 # grunk's own Python bindings, needed by examples/run_example.py (see its own
@@ -102,6 +104,21 @@ pkg-config = "*"
 # INCLUDE_DIR_ft2build/freetype2) - confirmed by reading the CMake configure
 # output directly, not assumed.
 freetype = "*"
+# adOCCT's TKService needs the X11 and fontconfig headers and libraries (see
+# scripts/install_adocct.sh). They have to come from conda-forge, not the system:
+# the conda compilers below link against their own glibc sysroot, and a system
+# library directory on the link line mixes in the host's incompatible glibc.
+# xorg-xorgproto has X11/X.h, which xorg-libx11's own Xlib.h includes.
+fontconfig = "*"
+xorg-libx11 = "*"
+xorg-xorgproto = "*"
+# For scripts/install_adolc.sh. libtool 2.4.7 (e.g. Ubuntu 24.04) misparses the
+# conda compilers' "-L <dir>" flags and then fails to link libadolc.so.
+autoconf = "*"
+automake = "*"
+libtool = ">=2.5.4"
+c-compiler = ">=2.0.0,<3"
+cxx-compiler = ">=2.0.0,<3"
 # grunk's own Python bindings - needed for this environment's own run_examples task
 # (examples/run_example.py), same as the default environment's own copy of this
 # dependency in [pypi-dependencies] above (kept in sync manually - see that

@@ -23,9 +23,9 @@
 # taken directly from grunk's own cad_autodiff example, which built adOCCT
 # successfully this way.
 #
-# X11 dev headers (libx11-dev et al., installed by ci.yml's own "Install
-# autotools" step) are a real build-time requirement here even though this
-# repo's own registration source never touches AIS_*/V3d_*/OpenGl_*/Xw_* -
+# X11 (pixi.toml's `ad` feature, xorg-libx11/xorg-xorgproto) is a real build-time
+# requirement here even though this repo's own registration source never touches
+# AIS_*/V3d_*/OpenGl_*/Xw_* -
 # confirmed directly: passing -D BUILD_MODULE_Visualization=OFF does NOT drop
 # TKService (the toolkit whose Aspect_DisplayConnection.cxx #includes
 # X11/Xlib.h) from the build, because OCCT's own CMakeLists.txt resolves
@@ -37,15 +37,11 @@
 # in pixi.toml) is prebuilt and ships its own X11 runtime closure, so it never
 # hit this - adOCCT compiles from source here and has no such luxury.
 #
-# fontconfig dev headers (libfontconfig1-dev, also installed by ci.yml, not by
-# this repo's own pixi.toml) are the same story as X11: adOCCT's own
-# adm/cmake/occt_csf.cmake sets CSF_fontconfig to the bare literal
-# "fontconfig" (a plain linker name, no 3RDPARTY_*_DIR/CMAKE_PREFIX_PATH
-# detection at all, unlike freetype's proper find_package(Freetype)) - so it
-# only ever resolves via the compiler/linker's default *system* search paths.
-# A conda `fontconfig` package was tried first and confirmed NOT to work for
-# this reason (the CI failure was unchanged after adding it) before apt was
-# used instead.
+# fontconfig (also from pixi.toml's `ad` feature) is the same story as X11: adOCCT
+# links both by plain name ("X11"/"fontconfig", see its adm/cmake/occt_csf.cmake),
+# with no 3RDPARTY_*_DIR/CMAKE_PREFIX_PATH detection, so they only resolve via the
+# compiler's own default search paths. The conda-forge compilers search
+# $CONDA_PREFIX by default, so this works with them; a system compiler does not.
 #
 # BUILD_MODULE_Visualization=OFF *is* still worth setting, though, despite not
 # helping with X11/TKService above: TKOpenGl (OpenGl_Window.cxx's own
@@ -63,12 +59,11 @@
 # unrelated system-library requirement belonging to a module this plugin
 # never uses.
 #
-# Stopgap, not a permanent fix: this module pruning (and the X11 apt
-# dependency in ci.yml) exists only because adOCCT is built from source in CI.
-# See DESIGN.md's "AD validation milestone" section - once grunk-occt/adOCCT
-# publish prebuilt binary packages, build-and-test-ad should download those
-# instead of running this script at all, and this entire file (plus the X11
-# apt-get step in ci.yml) should be deleted rather than kept in sync.
+# Stopgap, not a permanent fix: this module pruning exists only because adOCCT is
+# built from source in CI. See DESIGN.md's "AD validation milestone" section - once
+# grunk-occt/adOCCT publish prebuilt binary packages, build-and-test-ad should
+# download those instead of running this script at all, and this entire file should
+# be deleted rather than kept in sync.
 #
 # Run and verified end-to-end (see DESIGN.md's "What could and could not be verified
 # in this environment") and now runs on every PR via .github/workflows/ci.yml's
