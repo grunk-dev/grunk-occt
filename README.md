@@ -49,6 +49,7 @@ named, reusable sub-recipes.
 Requires [pixi](https://pixi.sh/):
 
 ```
+pixi run -e default configure # prepares the project and its dependencies such as grunk
 pixi run -e default build     # builds grunk (pinned commit, see below) then occt_plugin
 pixi run -e default test      # runs the test suite
 pixi run -e default run_examples   # runs the example recipes under examples/
